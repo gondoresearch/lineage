@@ -30,6 +30,15 @@
     }
   }
 
+  async function saveSize(field: 'kind_size' | 'marker_size' | 'count_size', value: number) {
+    const what = { kind_size: 'symbol', marker_size: 'marker', count_size: 'day count' }[field];
+    try {
+      await change(() => api.updateSettings({ [field]: value }), `Saved ${what} size.`);
+    } catch (e) {
+      showToast(messagesOf(e).join(' '), false);
+    }
+  }
+
   async function saveLineColor(field: 'fork_color' | 'merge_color', value: string | null) {
     try {
       await change(() => api.updateSettings({ [field]: value }), `Saved ${field === 'fork_color' ? 'fork' : 'merge'} line colour.`);
@@ -185,6 +194,31 @@
       </span>
     </div>
     <p class="muted small">Without a colour, a fork line takes the forked project's colour and a merge line the source project's.</p>
+  </section>
+
+  <section>
+    <div class="head"><h2>Symbol sizes</h2></div>
+    <div class="colors">
+      <span>Milestone symbols</span>
+      <span class="width">
+        <input type="range" min="0.5" max="3" step="0.1" value={ws.settings.kind_size}
+          onchange={(e) => saveSize('kind_size', Number(e.currentTarget.value))} />
+        {ws.settings.kind_size}×
+      </span>
+      <span>Markers</span>
+      <span class="width">
+        <input type="range" min="0.5" max="3" step="0.1" value={ws.settings.marker_size}
+          onchange={(e) => saveSize('marker_size', Number(e.currentTarget.value))} />
+        {ws.settings.marker_size}×
+      </span>
+      <span>Day counts</span>
+      <span class="width">
+        <input type="range" min="0.5" max="3" step="0.1" value={ws.settings.count_size}
+          onchange={(e) => saveSize('count_size', Number(e.currentTarget.value))} />
+        {ws.settings.count_size}×
+      </span>
+    </div>
+    <p class="muted small">Scale every symbol on the timeline at once. Milestone symbols scale on top of each kind's own size. Day counts are the numbers inside collapsed days' marks; a mark grows to hold its number.</p>
   </section>
 </div>
 

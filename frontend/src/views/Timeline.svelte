@@ -8,13 +8,13 @@
   import MarkerIcon from '../components/MarkerIcon.svelte';
   import NodeShape from '../components/NodeShape.svelte';
   import { colors } from '../layout/colors';
-  import { domainMoveRequest, domainSlots, dropSlots, groupMoveRequest, groupSlots, laneSubtree, layoutLanes, moveRequest, nearestSlot } from '../layout/lanes';
+  import { domainMoveRequest, domainSlots, dropSlots, groupMoveRequest, groupSlots, LANE_H, laneSubtree, layoutLanes, moveRequest, nearestSlot } from '../layout/lanes';
   import { projectFilter } from '../layout/filters';
   import { relatedMilestones } from '../layout/highlight';
   import { legendMatcher, visibility } from '../layout/legend';
   import { indexWorkspace, keyAt, localNow, localToday, when } from '../layout/model';
-  import { computeTimeline, ranks } from '../layout/timeline';
-  import { eventScale, timeScale, type Mode } from '../layout/xscale';
+  import { COUNT_FONT, computeTimeline, largestR, ranks, stackRoom } from '../layout/timeline';
+  import { eventScale, IDENTITY, linearScale, NUDGE, timeScale, type Mode } from '../layout/xscale';
   import { app, change, isSelected, isSelectedLine, select, selectLine, showToast, stopPicking, selectDay } from '../state.svelte';
 
   let { ws }: { ws: Workspace } = $props();
@@ -40,7 +40,7 @@
   const vis = $derived(visibility(ws, app.hidden));
   const lanes = $derived.by(() => {
     const f = projectFilter(ws, app.filters);
-    return layoutLanes(idx, (pid) => f(pid) && vis.projectVisible(pid));
+    return layoutLanes(idx, (pid) => f(pid) && vis.projectVisible(pid), (pid) => room?.get(pid) ?? 0, laneH);
   });
   const lgOn = $derived(app.legendHover !== null);
   // Hover: highlight related milestones, dim everything else.
@@ -52,6 +52,15 @@
   const shownMembers = (n: { id: string; members?: string[] }) => (n.members ?? [n.id]).filter(vis.milestone);
   /** collapse same-day milestones of a project into one mark (Days only) */
   const collapse = $derived(app.timeline.collapse && app.timeline.unit === 'day');
+  /** stack same-day milestones of a project one above the other (Days only) */
+  const stack = $derived(app.timeline.stack && app.timeline.unit === 'day' && !collapse);
+  const room = $derived(stack ? stackRoom(idx, app.timeline.unit) : null);
+  /** Large symbols (or marker badges) need more room: between neighbours on the axis, so
+   * "No clumping" still keeps them apart, and in each lane. */
+  const bigR = $derived(largestR(idx, collapse));
+  const nudge = $derived(Math.max(NUDGE, 2 * bigR + 6));
+  const badgeTop = $derived(11 + (BADGE * (ws.settings.marker_size ?? 1)) / 2);
+  const laneH = $derived(Math.max(LANE_H, 2 * bigR + 12, 2 * badgeTop + 4));
   const dimSeg = (x: { from: string; to: string | null }) => !(lit(x.from) && lit(x.to)) || (lgOn && !lg.segment(x.from, x.to));
   const dimEdge = (e: { kind: 'fork' | 'merge' | 'reference'; id: string; from: string; to: string }) =>
     !(hl === null || (hl.has(e.from) && hl.has(e.to))) || (lgOn && !lg.edge(e.kind, e.id, e.from, e.to));
@@ -62,11 +71,14 @@
   const plotH = $derived(lanes.height);
   const xs = $derived.by(() => {
     const unit = app.timeline.unit;
-    const rk = ranks(idx, unit, collapse);
+    const rk = ranks(idx, unit, collapse || stack);
     const slots = ws.milestones.map((m) => ({ date: keyAt(m.at, unit), rank: rk.get(m.id) ?? 0 }));
-    return app.timeline.mode === 'time' ? timeScale(slots, today, plotW, unit) : eventScale(slots, today, plotW);
+    const mode = app.timeline.mode;
+    if (mode === 'time') return timeScale(slots, today, plotW, unit, nudge);
+    if (mode === 'linear') return linearScale(slots, today, plotW, unit, nudge);
+    return eventScale(slots, today, plotW, nudge);
   });
-  const geo = $derived(computeTimeline(idx, lanes, xs, app.timeline.zoom, today, app.timeline.unit, collapse));
+  const geo = $derived(computeTimeline(idx, lanes, xs, app.timeline.zoom, today, app.timeline.unit, collapse, stack));
   // Legend hover: dim the marks that are not of the hovered entry.
   const lg = $derived(legendMatcher(ws, app.legendHover, new Set(geo.nodes.filter((n) => n.overdue).flatMap((n) => n.members ?? [n.id]))));
   const hiddenNode = $derived(new Set(geo.nodes.filter((n) => shownMembers(n).length === 0).map((n) => n.id)));
@@ -79,7 +91,7 @@
     if (!plotEl) return;
     const sel = d3select(plotEl);
     zoomer = zoom<SVGGElement, unknown>()
-      .scaleExtent([0.25, untrack(() => xs.maxZoom)])
+      .scaleExtent(untrack(() => zoomLimits))
       .on('zoom', (e) => {
         app.timeline.zoom = { k: e.transform.k, x: e.transform.x };
       });
@@ -93,12 +105,21 @@
     };
   });
 
-  // The zoom limit follows the scale (days stop at days); zoom out if beyond it now.
+  /** Zoom limits: in to where days (hours) stop showing more; out to a quarter, or with
+   * "No clumping" only as far as milestones stay apart (then also in that far, at least). */
+  const zoomLimits = $derived.by((): [number, number] => {
+    const min = app.timeline.spread ? Math.max(0.25, xs.spreadZoom) : 0.25;
+    return [min, Math.max(xs.maxZoom, min)];
+  });
+
+  // The zoom limits follow the scale; zoom in or out to them if beyond them now.
   $effect(() => {
-    const max = xs.maxZoom;
+    const [min, max] = zoomLimits;
     if (!plotEl || !zoomer) return;
-    zoomer.scaleExtent([0.25, max]);
-    if (app.timeline.zoom.k > max) d3select(plotEl).call(zoomer.scaleTo, max);
+    zoomer.scaleExtent([min, max]);
+    const k = untrack(() => app.timeline.zoom.k);
+    if (k > max) d3select(plotEl).call(zoomer.scaleTo, max);
+    else if (k < min) d3select(plotEl).call(zoomer.scaleTo, min, [untrack(() => xs.today(app.timeline.zoom)), 0]);
   });
 
   function setUnit(u: 'day' | 'hour') {
@@ -110,9 +131,14 @@
     resetZoom();
   }
 
+  /** Back to the whole timeline; with "No clumping", as close to it as allowed, around today. */
   function resetZoom() {
-    if (plotEl && zoomer) d3select(plotEl).call(zoomer.transform, zoomIdentity);
-    else app.timeline.zoom = { k: 1, x: 0 };
+    if (plotEl && zoomer) {
+      const sel = d3select(plotEl);
+      sel.call(zoomer.transform, zoomIdentity);
+      const min = zoomLimits[0];
+      if (min > 1) sel.call(zoomer.scaleTo, min, [xs.today(IDENTITY), 0]);
+    } else app.timeline.zoom = { k: 1, x: 0 };
   }
 
   /** Approximate half width of an 11px tick label. */
@@ -249,16 +275,32 @@
 
 <div class="controls">
   <div class="seg" role="group" aria-label="Horizontal axis">
-    <button class:on={app.timeline.mode === 'time'} onclick={() => setMode('time')}>Time</button>
-    <button class:on={app.timeline.mode === 'event'} onclick={() => setMode('event')}>Event order</button>
+    <button class:on={app.timeline.mode === 'time'} onclick={() => setMode('time')}
+      title="Place milestones at their dates, moving crowded days apart">Time</button>
+    <button class:on={app.timeline.mode === 'linear'} onclick={() => setMode('linear')}
+      title="Place milestones at their dates on an even scale: equal durations, equal distances">Linear</button>
+    <button class:on={app.timeline.mode === 'event'} onclick={() => setMode('event')}
+      title="Space milestones evenly in date order, however far apart their dates">Event order</button>
   </div>
   <div class="seg" role="group" aria-label="Unit">
     <button class:on={app.timeline.unit === 'day'} onclick={() => setUnit('day')} title="Place milestones by their day">Days</button>
     <button class:on={app.timeline.unit === 'hour'} onclick={() => setUnit('hour')} title="Place milestones at their time of day">Hours</button>
   </div>
   <button class:on={app.timeline.collapse} disabled={app.timeline.unit === 'hour'} aria-pressed={app.timeline.collapse}
-    onclick={() => (app.timeline.collapse = !app.timeline.collapse)}
+    onclick={() => {
+      app.timeline.collapse = !app.timeline.collapse;
+      if (app.timeline.collapse) app.timeline.stack = false;
+    }}
     title={app.timeline.unit === 'hour' ? 'Only in Days' : "Show each project's milestones of one day as one mark (×n)"}>Collapse days</button>
+  <button class:on={app.timeline.stack} disabled={app.timeline.unit === 'hour'} aria-pressed={app.timeline.stack}
+    onclick={() => {
+      app.timeline.stack = !app.timeline.stack;
+      if (app.timeline.stack) app.timeline.collapse = false;
+    }}
+    title={app.timeline.unit === 'hour' ? 'Only in Days' : "Stack each project's milestones of one day one above the other"}>Stack days</button>
+  <button class:on={app.timeline.spread} aria-pressed={app.timeline.spread}
+    onclick={() => (app.timeline.spread = !app.timeline.spread)}
+    title="Don't zoom out so far that milestones crowd together (scroll sideways instead)">No clumping</button>
   <button onclick={resetZoom}>Reset zoom</button>
   <span class="muted hint">Drag to pan, scroll to zoom.</span>
 </div>
@@ -312,6 +354,10 @@
             <line x1={s.x1} x2={s.x2} y1={s.y} y2={s.y} stroke={s.color} stroke-width={s.width} class:dim={dimSeg(s)}
               stroke-dasharray={DASH[s.line]} stroke-linecap={CAP[s.line]}
               opacity={s.opacity * (s.faded ? FADED_OPACITY : 1)} />
+          {/each}
+
+          {#each geo.risers.filter((x) => !hiddenNode.has(x.from) && !hiddenNode.has(x.to)) as s}
+            <line x1={s.x} x2={s.x} y1={s.y1} y2={s.y2} stroke={s.color} stroke-width="1.5" class:dim={dimSeg(s)} />
           {/each}
 
           {#each geo.edges.filter((e) => e.kind !== 'reference' && showEdge(e)) as e}
@@ -372,15 +418,19 @@
               {:else}
                 <title>{m?.title} · {when(m?.at)}{n.planned ? (n.overdue ? ' · planned, overdue' : ' · planned') : ''}</title>
               {/if}
-              <NodeShape shape={n.shape} x={n.x} y={n.y} r={n.r} color={n.color} />
+              <NodeShape shape={n.shape} x={n.x} y={n.y} r={n.r} color={n.color} solid={!!n.members && shown.length > 1} />
+              {#if n.members && shown.length > 1}
+                <!-- the day's count, inside the mark; filled shapes take it in the background colour -->
+                {@const over = /(star|cross|arrows)$/.test(n.shape)}
+                <text x={n.x} y={n.y + (n.countDy ?? 0)} class="count" class:halo={over}
+                  font-size={COUNT_FONT * (ws.settings.count_size ?? 1)} fill={n.shape.startsWith('filled-') && !over ? 'var(--bg)' : n.color}>{shown.length}</text>
+              {/if}
               <circle cx={n.x} cy={n.y} r={n.r + 3} fill="transparent" />
             </g>
-            {#if n.members && shown.length > 1}
-              <text x={n.x + n.r + 1} y={n.y + n.r + 8} class="count" class:dim={!litNode(n)}>×{shown.length}</text>
-            {/if}
             {@const mks = n.markers.filter((x) => vis.marker(x.id))}
             {#if (n.overdue && vis.overdue) || mks.length}
               <!-- badges in a row at the upper right: overdue dot, then user markers (not faded with planned nodes) -->
+              {@const ms = ws.settings.marker_size ?? 1}
               {@const bx = n.x + n.r * 0.7 + 2}
               <!-- capped so badges of large symbols stay inside the lane -->
               {@const by = n.y - Math.min(n.r * 0.7 + 4, 11)}
@@ -391,12 +441,13 @@
                 {#each mks as mk, i}
                   <g>
                     <title>{mk.name}</title>
-                    <MarkerIcon icon={mk.icon} x={bx + (n.overdue && vis.overdue ? 8 : 0) + 5 + i * BADGE_STEP} y={by} size={BADGE} color={mk.color} />
+                    <MarkerIcon icon={mk.icon} x={bx + (n.overdue && vis.overdue ? 8 : 0) + (5 + i * BADGE_STEP) * ms} y={by} size={BADGE * ms} color={mk.color} />
                   </g>
                 {/each}
               </g>
             {/if}
           {/each}
+
         </g>
       </g>
 
@@ -435,7 +486,7 @@
           <g class="lane-label" class:lifted={drag?.active && drag.kind === 'project' && drag.id === p.id} class:dim={!litProject(p.id)}
             onpointerdown={(e) => dragStart(e, 'project', p.id)} onpointermove={dragMove} onpointerup={dragEnd}
             onpointercancel={() => (drag = null)} role="presentation">
-            <rect x="4" y={l.y + AXIS_H - 17} width={LABEL_W - 8} height="34" fill="transparent" />
+            <rect x="4" y={l.y + AXIS_H - laneH / 2} width={LABEL_W - 8} height={laneH} fill="transparent" />
             <rect x={10 + dx + l.depth * INDENT} y={l.y + AXIS_H - 4} width="8" height="8" rx="2" fill={c.project(p)} />
             <text x={22 + dx + l.depth * INDENT} y={l.y + AXIS_H} dominant-baseline="central" class="label"
               class:selected={isSelected('projects', p.id)} {...pick(() => select('projects', p.id))} data-id={p.id}>
@@ -495,13 +546,16 @@
     fill: var(--muted);
   }
   .count {
-    font-size: 10px;
-    font-weight: 600;
-    fill: var(--fg);
+    font-weight: 700;
+    text-anchor: middle;
+    dominant-baseline: central;
     pointer-events: none;
   }
-  .count.dim {
-    opacity: 0.2;
+  /* written over shapes with no room inside (stars, crosses, arrows) */
+  .count.halo {
+    paint-order: stroke;
+    stroke: var(--bg);
+    stroke-width: 3px;
   }
   .today {
     font-size: 11px;

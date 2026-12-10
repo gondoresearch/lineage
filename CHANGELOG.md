@@ -2,6 +2,20 @@
 
 All notable changes to lineage. Versions follow `MAJOR.MINOR.PATCH`; while lineage is below 1.0, a minor version may change the data layout (the upgrade steps are then in [Upgrading](https://gondoresearch.github.io/lineage/hosting/upgrading/)).
 
+## Unreleased
+
+### Added
+
+- **Linear** axis: strict real time, equal durations at equal distances (unlike *Time*, which moves crowded days apart and squeezes the time around them).
+- **Stack days**: a project's milestones of one day are stacked one above the other at the day's place, instead of side by side; lanes grow to fit.
+- **Symbol sizes** (Settings): one size for all milestone symbols (on top of each kind's own size), one for all marker badges and one for the numbers inside collapsed days, up to 3×; lanes and the spacing between marks grow with them. Saved in each user's workspace.
+- The timeline's toolbar choices are remembered per user in the browser, so they survive a reload.
+- **No clumping**: zooming out stops before neighbouring milestones get closer than the largest symbol (so it follows the symbol size); pan to see the rest.
+
+### Changed
+
+- **Collapse days:** the number of milestones a mark stands for is written inside the mark (made just large enough to hold it) instead of as a "×n" label beside it, where fork and merge lines ran through it.
+
 ## 0.3.3 (2026-11-12)
 
 ### Added

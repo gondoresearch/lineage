@@ -32,6 +32,8 @@ Line = Literal["solid", "dashed", "dotted", "long-dash", "dash-dot", "dash-dot-d
 MarkerIcon = Literal["warning", "question", "chain", "flag", "pin", "clock", "lock", "check", "info"]
 # Symbol size of a kind, relative to the default.
 Size = Annotated[float, Field(ge=0.5, le=2.0)]
+# Workspace-wide scale of all milestone symbols or all marker badges.
+Scale = Annotated[float, Field(ge=0.5, le=3.0)]
 # Line thickness in pixels.
 Width = Annotated[float, Field(ge=0.5, le=8.0)]
 # Where optional line text goes: along the line, and relative to it.
@@ -206,6 +208,11 @@ class Settings(Model):
     merge_color: str | None = None
     fork_width: Width = 1.8
     merge_width: Width = 1.8
+    # Scale every milestone symbol (on top of its kind's size) and every marker badge.
+    kind_size: Scale = 1.0
+    marker_size: Scale = 1.0
+    # Scale the count written inside a collapsed day's mark.
+    count_size: Scale = 1.0
 
 
 class Workspace(Model):
@@ -446,6 +453,9 @@ class SettingsPatch(Model):
     merge_color: str | None = None
     fork_width: Width | None = None
     merge_width: Width | None = None
+    kind_size: Scale | None = None
+    marker_size: Scale | None = None
+    count_size: Scale | None = None
 
 
 # ---------------------------------------------------------------- responses

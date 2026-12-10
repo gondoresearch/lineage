@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { eventScale, IDENTITY, NUDGE, timeScale } from './xscale';
+import { eventScale, IDENTITY, linearScale, NUDGE, timeScale } from './xscale';
 
 describe('eventScale', () => {
   const items = [
@@ -138,5 +138,68 @@ describe('timestamps', () => {
     expect(when('2025-03-01T00:00')).toBe('2025-03-01');
     expect(when('2025-03-01T14:30')).toBe('2025-03-01 14:30');
     expect(localNow(new Date(2026, 10, 9, 8, 5))).toBe('2026-11-09T08:05');
+  });
+});
+
+describe('linearScale', () => {
+  const slots = [
+    { date: '2025-01-01', rank: 0 },
+    { date: '2025-01-02', rank: 0 },
+    { date: '2025-01-02', rank: 1 },
+    { date: '2025-01-02', rank: 2 },
+    { date: '2025-03-01', rank: 0 },
+  ];
+  const xs = linearScale(slots, '2025-02-01', 1000);
+
+  it('keeps equal durations at equal distances', () => {
+    const a = xs.x('2025-01-01', 0, IDENTITY);
+    const b = xs.x('2025-01-02', 0, IDENTITY);
+    const feb = xs.today(IDENTITY);
+    const mar = xs.x('2025-03-01', 0, IDENTITY);
+    // Jan 1 → Feb 1 is 31 days, Feb 1 → Mar 1 is 28
+    expect((feb - a) / (mar - feb)).toBeCloseTo(31 / 28, 6);
+    expect((feb - a) / (b - a)).toBeCloseTo(31, 6);
+  });
+
+  it('spreads one day\'s milestones over that day in rank order', () => {
+    const day = xs.x('2025-01-02', 0, IDENTITY) - xs.x('2025-01-01', 0, IDENTITY);
+    expect(xs.x('2025-01-02', 1, IDENTITY) - xs.x('2025-01-02', 0, IDENTITY)).toBeCloseTo(day / 3, 6);
+    expect(xs.x('2025-01-02', 2, IDENTITY) - xs.x('2025-01-02', 1, IDENTITY)).toBeCloseTo(day / 3, 6);
+  });
+
+  it('spreadZoom is the zoom that puts the closest marks NUDGE apart', () => {
+    const t = { k: xs.spreadZoom, x: 0 };
+    expect(xs.x('2025-01-02', 1, t) - xs.x('2025-01-02', 0, t)).toBeCloseTo(NUDGE, 6);
+  });
+});
+
+describe('spreadZoom', () => {
+  it('in event order, spaces slots NUDGE apart', () => {
+    const xs = eventScale([{ date: '2025-01-01', rank: 0 }, { date: '2025-01-02', rank: 0 }], '2025-01-01', 20);
+    const t = { k: xs.spreadZoom, x: 0 };
+    expect(xs.x('2025-01-02', 0, t) - xs.x('2025-01-01', 0, t)).toBeCloseTo(NUDGE, 6);
+  });
+
+  it('in time, gives every crowded slot the full NUDGE', () => {
+    const slots = Array.from({ length: 40 }, (_, i) => ({ date: '2025-01-01', rank: i }));
+    const xs = timeScale(slots, '2025-01-01', 300);
+    expect(xs.x('2025-01-01', 1, IDENTITY) - xs.x('2025-01-01', 0, IDENTITY)).toBeLessThan(NUDGE);
+    const t = { k: xs.spreadZoom, x: 0 };
+    expect(xs.x('2025-01-01', 1, t) - xs.x('2025-01-01', 0, t)).toBeCloseTo(NUDGE, 6);
+  });
+});
+
+describe('custom spacing (large symbols)', () => {
+  it('keeps marks the given distance apart at spreadZoom, in every scale', () => {
+    const slots = [
+      { date: '2025-01-01', rank: 0 },
+      { date: '2025-01-01', rank: 1 },
+      { date: '2025-01-02', rank: 0 },
+    ];
+    for (const xs of [timeScale(slots, '2025-01-01', 300, 'day', 50), linearScale(slots, '2025-01-01', 300, 'day', 50), eventScale(slots, '2025-01-01', 300, 50)]) {
+      const t = { k: xs.spreadZoom, x: 0 };
+      expect(xs.x('2025-01-01', 1, t) - xs.x('2025-01-01', 0, t)).toBeGreaterThanOrEqual(50 - 1e-6);
+      expect(xs.x('2025-01-02', 0, t) - xs.x('2025-01-01', 1, t)).toBeGreaterThanOrEqual(50 - 1e-6);
+    }
   });
 });

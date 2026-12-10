@@ -6,7 +6,7 @@
   import SidePanel from './components/SidePanel.svelte';
   import Toast from './components/Toast.svelte';
   import { fetchVersion } from './api/client';
-  import { app, applyTheme, checkSession, logOut, openForm, routeFromHash, savedTheme, startPolling, undoLast, type Theme } from './state.svelte';
+  import { app, applyTheme, checkSession, logOut, openForm, routeFromHash, saveView, savedTheme, startPolling, undoLast, type Theme } from './state.svelte';
   import Settings from './views/Settings.svelte';
   import StatusBoard from './views/StatusBoard.svelte';
   import Timeline from './views/Timeline.svelte';
@@ -42,6 +42,9 @@
       window.removeEventListener('hashchange', routeFromHash);
     };
   });
+
+  // Remember the timeline toolbar choices per user, whenever they change.
+  $effect(() => saveView());
 </script>
 
 {#if app.user === undefined}

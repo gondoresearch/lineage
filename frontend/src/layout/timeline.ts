@@ -25,6 +25,34 @@ export interface Node {
   markers: { id: string; icon: string; color: string; name: string }[];
   /** a collapsed day: the ids of all its milestones (the node is drawn as the last one) */
   members?: string[];
+  /** a collapsed day: where its count is written, below the centre (the node is made large
+   * enough to hold it; see countFit) */
+  countDy?: number;
+}
+
+/** Font size and glyph size of the count written inside a collapsed day's mark (at count size 1). */
+export const COUNT_FONT = 8.5;
+const DIGIT_W = 5.2;
+const DIGIT_H = 3.2; // half the height of a digit
+
+/**
+ * How large a mark of `shape` must be to hold `n` written inside it at `scale` × COUNT_FONT,
+ * and how far below its centre the number goes (a triangle is widest near its base).
+ */
+export function countFit(shape: string, n: number, scale = 1): { r: number; dy: number } {
+  const tw = (String(n).length * DIGIT_W * scale) / 2;
+  const h = DIGIT_H * scale;
+  const base = shape.replace(/^filled-/, '');
+  if (base === 'square') return { r: (Math.max(tw, h) + 1) / 0.74 + 0.5, dy: 0 };
+  if (base === 'diamond') return { r: tw + h + 1.9, dy: 0 };
+  if (base === 'triangle') {
+    // Half-width inside the outline at height y is 0.577·(y + p) − stroke; put the digits'
+    // bottom just above the base, and make p large enough for their top to fit too.
+    const p = ((tw + 1.2) / 0.577 + 1.2 + 2 * h) / 1.5;
+    return { r: p + 0.5, dy: p / 2 - 1.2 - h };
+  }
+  // circles; stars, crosses and arrows get a circle's size, the number drawn over them
+  return { r: Math.hypot(tw, h) + 2.5, dy: 0 };
 }
 
 /** Optional text drawn with a line (only when its state / reference sets one). */
@@ -161,8 +189,23 @@ export interface Edge {
   label: LineText | null;
 }
 
+/** In stacked days: the short vertical line joining two stacked milestones of one day. */
+export interface Riser {
+  project: string;
+  /** the lower milestone, whose state styles the riser */
+  from: string;
+  /** the upper one */
+  to: string;
+  x: number;
+  /** from the lower node's top up to the upper node's bottom (y1 > y2) */
+  y1: number;
+  y2: number;
+  color: string;
+}
+
 export interface TimelineGeometry {
   nodes: Node[];
+  risers: Riser[];
   segments: Segment[];
   edges: Edge[];
   todayX: number;
@@ -210,6 +253,32 @@ export function ranks(idx: Index, unit: Unit = 'day', collapse = false): Map<str
   return new Map(idx.ws.milestones.map((m) => [m.id, rank(group(m))]));
 }
 
+/** Least vertical distance between stacked milestones of one day (centre to centre). */
+export const STACK = 26;
+
+/** The radius of the largest milestone symbol on the timeline (kind size × the workspace's
+ * symbol size; with `collapse`, at least a mark with a two-digit count). */
+export function largestR(idx: Index, collapse = false): number {
+  const sizes = idx.ws.kinds.map((k) => k.size ?? 1);
+  const r = R * Math.max(1, ...sizes) * (idx.ws.settings.kind_size ?? 1);
+  return collapse ? Math.max(r, countFit('triangle', 99, idx.ws.settings.count_size ?? 1).r) : r;
+}
+
+/** Vertical distance between stacked milestones: the largest symbol plus 12px of clear space
+ * (room for the line joining them), and never less than STACK. */
+export const stackStep = (idx: Index) => Math.max(STACK, 2 * largestR(idx) + 12);
+
+/** Room each project needs above its lane line for its highest stack of same-day milestones. */
+export function stackRoom(idx: Index, unit: Unit = 'day'): Map<string, number> {
+  const step = stackStep(idx);
+  const out = new Map<string, number>();
+  for (const p of idx.ws.projects) {
+    const longest = Math.max(1, ...dayRuns(projectMilestones(idx, p.id), unit, true).map((r) => r.length));
+    out.set(p.id, (longest - 1) * step);
+  }
+  return out;
+}
+
 /** A project's milestones in order, as runs of the same day (or single milestones). */
 function dayRuns(ms: Milestone[], unit: Unit, collapse: boolean): Milestone[][] {
   const out: Milestone[][] = [];
@@ -247,33 +316,39 @@ export function computeTimeline(
   unit: Unit = 'day',
   /** draw each project's milestones of one day as a single mark ("×n") */
   collapse = false,
+  /** draw each project's milestones of one day one above the other, at the day's place */
+  stack = false,
 ): TimelineGeometry {
   const c = colors(idx);
-  const rank = ranks(idx, unit, collapse);
+  // Stacked, a project's day takes one place on the axis, as when collapsed.
+  const rank = ranks(idx, unit, collapse || stack);
   /** a milestone's place at the unit; `today` is given at the same unit */
   const at = (m: Milestone) => keyAt(m.at, unit);
   const todayX = xs.today(t);
+  /** the workspace's scale for every milestone symbol */
+  const kindSize = idx.ws.settings.kind_size ?? 1;
+  const step = stackStep(idx);
   const nodes: Node[] = [];
   const nodeById = new Map<string, Node>();
   const segments: Segment[] = [];
+  const risers: Riser[] = [];
   const edges: Edge[] = [];
   const stateOf = (m: Milestone) => (m.state ? idx.states.get(m.state) : undefined);
   // A lane line's look: the milestone's own settings for the line after it, else its state's.
   const lineOf = (m: Milestone): LineStyle => m.line_pattern ?? stateOf(m)?.line ?? 'solid';
 
   for (const lane of lanes.lanes) {
-    const runs = dayRuns(projectMilestones(idx, lane.project), unit, collapse);
-    // One node per run, drawn as its last milestone (whose state the line after it shows).
+    const runs = dayRuns(projectMilestones(idx, lane.project), unit, collapse || stack);
+    // One node per run on the lane, drawn as its last milestone (whose state the line after it shows).
     const ms = runs.map((run) => run[run.length - 1]);
-    const laneNodes = runs.map((run) => {
-      const m = run[run.length - 1];
+    const node = (m: Milestone, run: Milestone[], y: number): Node => {
       const markerIds = [...new Set(run.flatMap((x) => x.markers ?? []))];
       const n: Node = {
         id: m.id,
         project: m.project,
         x: xs.x(at(m), rank.get(m.id) ?? 0, t),
-        y: lane.y,
-        r: R * (idx.kinds.get(m.kind)?.size ?? 1),
+        y,
+        r: R * (idx.kinds.get(m.kind)?.size ?? 1) * kindSize,
         shape: idx.kinds.get(m.kind)?.shape ?? 'open-circle',
         color: c.milestone(m),
         planned: run.every((x) => !!x.planned),
@@ -284,9 +359,27 @@ export function computeTimeline(
         }),
         ...(run.length > 1 ? { members: run.map((x) => x.id) } : {}),
       };
+      if (run.length > 1) {
+        // Big enough to hold the count; never smaller than the kind's own size.
+        const fit = countFit(n.shape, run.length, idx.ws.settings.count_size ?? 1);
+        n.countDy = fit.dy * Math.max(1, n.r / fit.r);
+        n.r = Math.max(n.r, fit.r);
+      }
       nodes.push(n);
       for (const x of run) nodeById.set(x.id, n);
       return n;
+    };
+    const laneNodes = runs.map((run) => {
+      if (!stack) return node(run[run.length - 1], run, lane.y);
+      // Stacked: the day's first milestone on the lane line, each later one a step above the one before.
+      const own = run.map((m, k) => node(m, [m], lane.y - k * step));
+      for (let k = 1; k < own.length; k++) {
+        const [lo, hi] = [own[k - 1], own[k]];
+        const y1 = lo.y - lo.r;
+        const y2 = hi.y + hi.r;
+        if (y1 - y2 > 0.5) risers.push({ project: lane.project, from: lo.id, to: hi.id, x: lo.x, y1, y2, color: c.segment(run[k - 1]) });
+      }
+      return own[0];
     });
 
     // The milestone's own line text, else its state's default text.
@@ -406,5 +499,5 @@ export function computeTimeline(
     edges.push({ kind: 'reference', id: r.id, from: a.id, to: b.id, x1, y1, x2, y2, path, color: c.reference(r), line: rt.line, opacity: rt.opacity ?? 1, width, arrow: rt.directed, label });
   }
 
-  return { nodes, segments, edges, todayX };
+  return { nodes, risers, segments, edges, todayX };
 }

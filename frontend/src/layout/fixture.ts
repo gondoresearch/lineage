@@ -75,7 +75,7 @@ export function makeWs(spec: {
   }
   return {
     domains: spec.domains ?? [],
-    settings: spec.settings ?? { fork_color: null, merge_color: null, fork_width: 1.8, merge_width: 1.8 },
+    settings: spec.settings ?? { fork_color: null, merge_color: null, fork_width: 1.8, merge_width: 1.8, kind_size: 1, marker_size: 1, count_size: 1 },
     groups,
     projects,
     milestones,

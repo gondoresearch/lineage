@@ -100,6 +100,24 @@ def test_line_widths(client):
         assert client.patch("/api/settings", json={"fork_width": bad}).status_code == 422
 
 
+def test_symbol_sizes(client, root, example_dir):
+    assert client.get("/api/workspace").json()["settings"]["kind_size"] == 1
+    r = client.patch("/api/settings", json={"kind_size": 1.5, "marker_size": 0.8, "count_size": 2})
+    assert (r.json()["kind_size"], r.json()["marker_size"], r.json()["count_size"]) == (1.5, 0.8, 2)
+    assert client.get("/api/workspace").json()["settings"]["marker_size"] == 0.8
+    # saved in the user's workspace: a restarted server (a fresh app on the same data) has them
+    from backend.tests.conftest import login, make_client
+
+    again = login(make_client(root), "alice").get("/api/workspace").json()["settings"]
+    assert (again["kind_size"], again["marker_size"], again["count_size"]) == (1.5, 0.8, 2)
+    assert "kind_size: 1.5" in (example_dir / "workspace.yaml").read_text()
+    assert client.patch("/api/settings", json={"kind_size": 3}).json()["kind_size"] == 3
+    for bad in (0.3, 3.5):
+        assert client.patch("/api/settings", json={"kind_size": bad}).status_code == 422
+        assert client.patch("/api/settings", json={"marker_size": bad}).status_code == 422
+        assert client.patch("/api/settings", json={"count_size": bad}).status_code == 422
+
+
 def test_line_text_on_states_and_references(client):
     s = client.get("/api/workspace").json()["states"][0]
     assert (s["text"], s["text_align"], s["text_position"]) == ("", "center", "above")  # off by default

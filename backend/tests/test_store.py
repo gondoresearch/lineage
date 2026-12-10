@@ -108,7 +108,7 @@ def test_group_reorder(client):
 
 def test_settings_patch(client):
     r = client.patch("/api/settings", json={"fork_color": None})
-    assert r.json() == {"fork_color": None, "merge_color": "#8c564b", "fork_width": 1.8, "merge_width": 1.8}
+    assert r.json() == {"fork_color": None, "merge_color": "#8c564b", "fork_width": 1.8, "merge_width": 1.8, "kind_size": 1.0, "marker_size": 1.0, "count_size": 1.0}
     assert client.patch("/api/settings", json={"merge_color": "nope"}).status_code == 422
 
 

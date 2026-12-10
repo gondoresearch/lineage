@@ -46,7 +46,7 @@ export const app = $state({
   version: null as string | null,
   error: null as string | null,
   view: 'timeline' as View,
-  timeline: { mode: 'time' as Mode, unit: 'day' as Unit, collapse: false, zoom: { k: 1, x: 0 } as ZoomT },
+  timeline: { mode: 'time' as Mode, unit: 'day' as Unit, collapse: false, stack: false, spread: false, zoom: { k: 1, x: 0 } as ZoomT },
   panel: null as Panel | null,
   toast: null as Toast | null,
   picking: null as Picking | null,
@@ -127,6 +127,39 @@ export async function load(): Promise<void> {
   }
 }
 
+// ------------------------------------------------------------------ timeline view
+
+/** The timeline's toolbar choices, remembered per user in this browser. */
+const VIEW_KEY = (user: string) => `lineage-timeline:${user}`;
+
+/** Put back the toolbar choices this user last made here (unknown values are ignored). */
+export function restoreView(user: string | null | undefined): void {
+  if (!user) return;
+  let v: Record<string, unknown> = {};
+  try {
+    v = JSON.parse(localStorage.getItem(VIEW_KEY(user)) ?? '{}') ?? {};
+  } catch {
+    return; // storage unavailable or garbled: keep the defaults
+  }
+  // Start from the defaults, so one user's choices never carry over to the next.
+  const t = app.timeline;
+  Object.assign(t, { mode: 'time', unit: 'day', collapse: false, stack: false, spread: false });
+  if (v.mode === 'time' || v.mode === 'linear' || v.mode === 'event') t.mode = v.mode;
+  if (v.unit === 'day' || v.unit === 'hour') t.unit = v.unit;
+  for (const k of ['collapse', 'stack', 'spread'] as const) if (typeof v[k] === 'boolean') t[k] = v[k];
+}
+
+/** Remember the toolbar choices (call from an effect, so it follows every change). */
+export function saveView(): void {
+  if (!app.user) return;
+  const { mode, unit, collapse, stack, spread } = app.timeline;
+  try {
+    localStorage.setItem(VIEW_KEY(app.user), JSON.stringify({ mode, unit, collapse, stack, spread }));
+  } catch {
+    // private mode etc.: the choices just aren't remembered
+  }
+}
+
 // ------------------------------------------------------------------ session
 
 /** Clear everything that belongs to the previous user. */
@@ -147,6 +180,7 @@ export async function checkSession(): Promise<void> {
   try {
     const me = await fetchMe();
     app.user = me?.username ?? null;
+    restoreView(app.user);
     app.admin = me?.admin ?? false;
     app.mustChange = me?.must_change ?? false;
     if (app.user && !app.mustChange) await load();
@@ -161,6 +195,7 @@ export async function logIn(username: string, password: string): Promise<void> {
   const me = await auth.login(username, password);
   resetEtag();
   app.user = me.username;
+  restoreView(app.user);
   app.admin = me.admin ?? false;
   app.mustChange = me.must_change ?? false;
   app.error = null;

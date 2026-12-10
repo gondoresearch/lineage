@@ -20,7 +20,12 @@ The timeline is the main view: one horizontal **lane** per project, grouped by g
 ## Moving around
 
 - **Scroll** (or pinch) to zoom, **drag** to pan; **Reset zoom** goes back.
-- **Time / Event order** switches the horizontal axis: *Time* places milestones at their dates; *Event order* spaces them evenly in date order, which helps when many happen close together.
+- **Time / Linear / Event order** switches the horizontal axis:
+    - *Time* places milestones at their dates, but moves crowded days apart so nothing overlaps; the stretches around them are squeezed to make room, so a month can look longer in one place than in another.
+    - *Linear* is strict real time: equal durations are equal distances everywhere. Milestones of one day share that day's width, so they come apart only when zoomed in.
+    - *Event order* ignores durations: every milestone gets the same room, in date order. Useful when many happen close together.
+- The toolbar choices (axis, unit, Collapse / Stack days, No clumping) are remembered per user in the browser, so a reload keeps them.
+- **No clumping** stops zooming out before neighbouring milestones get closer than the largest symbol's width (so it follows the symbol size set in Settings); the timeline then runs wider than the window and you pan along it. **Reset zoom** goes to that limit, around today.
 - **Days / Hours** switches the unit: *Days* places milestones by their day; *Hours* by their time of day too (see [below](#days-and-hours)).
 - Milestones close together never overlap: same-day steps that follow each other (in a project, or through a fork or a merge) are drawn one after the other, and crowded stretches are spread out just enough — the date axis follows, so its labels stay where their dates are drawn. Zooming in brings every milestone back to its exact time.
 - **Hover** a milestone or a project to highlight its ancestors and descendants across forks, merges and references.
@@ -41,7 +46,7 @@ Every milestone has a date and a time. In **Days**, the timeline uses only the d
 
 ## Collapsing days
 
-When a project has many milestones on one day, **Collapse days** (next to Days / Hours) draws each project's milestones of a day as **one mark**: the day's last milestone, with a **×n** badge for how many it stands for. The line after it shows that last milestone's state; forks, merges and references attach to the mark; markers of any of the day's milestones are shown on it. Each project keeps its own row, and a branch forked that day comes out to the right of its origin's mark.
+When a project has many milestones on one day, **Collapse days** (next to Days / Hours) draws each project's milestones of a day as **one mark**: the day's last milestone, drawn a little larger with **how many it stands for written inside**. (The size of that number is set under Settings → Symbol sizes → Day counts.) The line after it shows that last milestone's state; forks, merges and references attach to the mark; markers of any of the day's milestones are shown on it. Each project keeps its own row, and a branch forked that day comes out to the right of its origin's mark.
 
 Click a collapsed mark to list the day's milestones in the side panel — symbol, kind, state and time — and open any of them. Collapsing applies in **Days** only; in **Hours** every milestone is at its own time.
 
@@ -49,6 +54,8 @@ Click a collapsed mark to list the day's milestones in the side panel — symbol
   [![The lineage account with Collapse days: two working days, each branch's day as one mark.](../assets/screenshots/timeline-collapsed.png)](../assets/screenshots/timeline-collapsed.png)
   <figcaption>The lineage account with Collapse days: two working days, each branch's day as one mark.</figcaption>
 </figure>
+
+**Stack days** is the alternative that keeps every milestone visible: a project's milestones of one day share the day's place on the axis and are stacked one above the other — the first on the lane line, each later one above it, joined by a short line in the state of the one below. Lanes with stacks grow taller to make room. Every milestone stays its own mark, so clicking, forks, merges and references work as usual. Stack days and Collapse days are exclusive; both are for Days only.
 
 <figure markdown="span">
   [![Clicking main's mark of 6 November lists its seven milestones.](../assets/screenshots/day-list.png)](../assets/screenshots/day-list.png)

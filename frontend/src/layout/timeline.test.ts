@@ -3,7 +3,7 @@ import { MARKER_NEUTRAL } from './colors';
 import { makeWs } from './fixture';
 import { layoutLanes } from './lanes';
 import { indexWorkspace } from './model';
-import { computeTimeline, placeText, R, ranks, segmentText } from './timeline';
+import { computeTimeline, countFit, placeText, R, ranks, segmentText, STACK, stackRoom } from './timeline';
 import { eventScale, IDENTITY, NUDGE, timeScale } from './xscale';
 
 /** Slots for dates that each have one milestone (rank 0). */
@@ -224,7 +224,7 @@ describe('line thickness and text', () => {
       { id: 'r', type: 'builds-on', from: 'b.1', to: 'a.2', color: null, description: '', text: 'uses Lemma 2', text_align: 'right', text_position: 'middle' },
       { id: 'q', type: 'companion', from: 'a.1', to: 'a.3', color: null, description: '' },
     ],
-    settings: { fork_color: null, merge_color: null, fork_width: 3, merge_width: 1.8 },
+    settings: { fork_color: null, merge_color: null, fork_width: 3, merge_width: 1.8, kind_size: 1, marker_size: 1, count_size: 1 },
   });
   const idx4 = indexWorkspace(ws4);
   const g = computeTimeline(idx4, layoutLanes(idx4), timeScale(day0(ws4.milestones.map((m) => m.at.slice(0, 10))), TODAY, 1000), IDENTITY, TODAY);
@@ -520,5 +520,75 @@ describe('collapsed days', () => {
     const plain = computeTimeline(idxc, layoutLanes(idxc), timeScale(slots, TODAY, 1000), IDENTITY, TODAY, 'day', false);
     expect(plain.nodes.length).toBe(6);
     expect(plain.nodes.every((n) => !n.members)).toBe(true);
+  });
+});
+
+describe('stacked days', () => {
+  const room = stackRoom(idx);
+  const L = layoutLanes(idx, () => true, (p) => room.get(p) ?? 0);
+  const rk = ranks(idx, 'day', true);
+  const xs = timeScale(ws.milestones.map((m) => ({ date: m.at.slice(0, 10), rank: rk.get(m.id)! })), TODAY, 1000);
+  const g = computeTimeline(idx, L, xs, IDENTITY, TODAY, 'day', false, true);
+  const n = (id: string) => g.nodes.find((x) => x.id === id)!;
+
+  it('gives lanes with a same-day stack the room for it', () => {
+    expect(room.get('d')).toBe(STACK);
+    expect(room.get('a')).toBe(0);
+    const d = L.lanes.find((l) => l.project === 'd')!;
+    expect(d.y - d.top).toBe(STACK + 17);
+  });
+
+  it("puts a day's milestones at one x, each STACK above the one before, joined by a riser", () => {
+    expect(n('d.2').x).toBe(n('d.1').x);
+    expect(n('d.1').y - n('d.2').y).toBe(STACK);
+    expect(n('d.1').members).toBeUndefined();
+    expect(g.risers).toEqual([expect.objectContaining({ from: 'd.1', to: 'd.2', x: n('d.1').x, y1: n('d.1').y - n('d.1').r, y2: n('d.2').y + n('d.2').r })]);
+  });
+
+  it('keeps the lane line on the first milestone of the day', () => {
+    const d = L.lanes.find((l) => l.project === 'd')!;
+    expect(n('d.1').y).toBe(d.y);
+    expect(g.segments.filter((s) => s.project === 'd').every((s) => s.y === d.y)).toBe(true);
+  });
+});
+
+describe('collapsed day count', () => {
+  it('makes a collapsed mark large enough for its count, and no smaller than its kind', () => {
+    const L = layoutLanes(idx);
+    const xs = timeScale(day0(dates), TODAY, 1000);
+    const g = computeTimeline(idx, L, xs, IDENTITY, TODAY, 'day', true);
+    const d = g.nodes.find((n) => n.members?.length === 2)!;
+    expect(d.r).toBeCloseTo(Math.max(R, countFit(d.shape, 2).r), 6);
+    expect(g.nodes.find((n) => !n.members)!.countDy).toBeUndefined();
+  });
+
+  it('grows with the digits and keeps a triangle\'s number low, where it is wide', () => {
+    expect(countFit('triangle', 12).r).toBeGreaterThan(countFit('triangle', 2).r);
+    expect(countFit('triangle', 2).dy).toBeGreaterThan(0);
+    expect(countFit('filled-diamond', 2).dy).toBe(0);
+  });
+});
+
+describe('symbol size setting', () => {
+  it('scales every milestone symbol on top of its kind size', () => {
+    const big = structuredClone(ws);
+    big.settings.kind_size = 1.5;
+    const ib = indexWorkspace(big);
+    const g = computeTimeline(ib, layoutLanes(ib), timeScale(day0(dates), TODAY, 1000), IDENTITY, TODAY);
+    const base = computeTimeline(idx, lanes, timeScale(day0(dates), TODAY, 1000), IDENTITY, TODAY);
+    expect(g.nodes.find((n) => n.id === 'a.1')!.r).toBeCloseTo(base.nodes.find((n) => n.id === 'a.1')!.r * 1.5, 6);
+  });
+});
+
+describe('count size setting', () => {
+  it('grows a collapsed mark to hold a larger count', () => {
+    expect(countFit('triangle', 2, 2).r).toBeGreaterThan(countFit('triangle', 2).r);
+    const big = structuredClone(ws);
+    big.settings.count_size = 2.5;
+    const ib = indexWorkspace(big);
+    const xs = timeScale(day0(dates), TODAY, 1000);
+    const g = computeTimeline(ib, layoutLanes(ib), xs, IDENTITY, TODAY, 'day', true);
+    const d = g.nodes.find((n) => n.members?.length === 2)!;
+    expect(d.r).toBeCloseTo(countFit(d.shape, 2, 2.5).r, 6);
   });
 });

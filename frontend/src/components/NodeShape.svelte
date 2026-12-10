@@ -2,11 +2,13 @@
   // A milestone marker. Every shape stays within radius r, where lines are cut
   // (see R in layout/timeline.ts). Open shapes have no fill, so a line is never
   // hidden behind a fill: it stops at the node edge instead.
-  let { shape, x, y, r, color }: { shape: string; x: number; y: number; r: number; color: string } = $props();
+  // `solid`: open shapes get the background as fill, hiding lines behind them (for a mark with
+  // its count written inside).
+  let { shape, x, y, r, color, solid = false }: { shape: string; x: number; y: number; r: number; color: string; solid?: boolean } = $props();
 
   const filled = $derived(shape.startsWith('filled-'));
   const base = $derived(shape === 'open-circle' ? 'circle' : shape.replace(/^filled-/, ''));
-  const fill = $derived(filled ? color : 'none');
+  const fill = $derived(filled ? color : solid ? 'var(--bg)' : 'none');
 
   const pts = (offsets: [number, number][]) => offsets.map(([dx, dy]) => `${x + dx},${y + dy}`).join(' ');
   // Polygon outlines sit half a stroke inside r so their outer edge is at r.

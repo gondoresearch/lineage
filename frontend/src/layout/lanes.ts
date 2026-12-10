@@ -16,7 +16,9 @@ export interface Lane {
   project: string;
   group: string;
   depth: number;
-  /** lane centre */
+  /** top of the lane's area */
+  top: number;
+  /** the lane line (the centre of the lane, below any room added above it) */
   y: number;
 }
 
@@ -60,7 +62,14 @@ export function groupOrder(idx: Index): { domain: string | null; groups: string[
   return blocks;
 }
 
-export function layoutLanes(idx: Index, visible: (pid: string) => boolean = () => true): LaneLayout {
+/** `extra`: room to add above a project's lane line (for stacked same-day milestones). */
+export function layoutLanes(
+  idx: Index,
+  visible: (pid: string) => boolean = () => true,
+  extra: (pid: string) => number = () => 0,
+  /** lane height; more than LANE_H for large symbols */
+  laneH = LANE_H,
+): LaneLayout {
   const projects = idx.ws.projects.filter((p) => visible(p.id));
   const order = new Map(idx.ws.projects.map((p, i) => [p.id, i]));
   const byOrder = (a: string, b: string) => order.get(a)! - order.get(b)!;
@@ -96,8 +105,9 @@ export function layoutLanes(idx: Index, visible: (pid: string) => boolean = () =
       headers.push({ kind: 'group', id: gid, y: top + GROUP_HEAD_H / 2, domain: block.domain });
       top += GROUP_HEAD_H;
       const visit = (pid: string, depth: number) => {
-        lanes.push({ project: pid, group: gid, depth, y: top + LANE_H / 2 });
-        top += LANE_H;
+        const room = extra(pid);
+        lanes.push({ project: pid, group: gid, depth, top, y: top + room + laneH / 2 });
+        top += room + laneH;
         for (const c of (children.get(pid) ?? []).sort(byOrder)) visit(c, depth + 1);
       };
       for (const r of roots.sort(byOrder)) visit(r, 0);
@@ -122,7 +132,7 @@ export function dropSlots(layout: LaneLayout): DropSlot[] {
   const out: DropSlot[] = [];
   for (const b of layout.bands) {
     for (const l of layout.lanes) {
-      if (l.group === b.group) out.push({ group: b.group, before: l.project, y: l.y - LANE_H / 2 });
+      if (l.group === b.group) out.push({ group: b.group, before: l.project, y: l.top });
     }
     out.push({ group: b.group, before: null, y: b.y1 });
   }

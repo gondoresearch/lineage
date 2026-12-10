@@ -1518,6 +1518,21 @@ export interface components {
              * @default 1.8
              */
             merge_width: number;
+            /**
+             * Kind Size
+             * @default 1
+             */
+            kind_size: number;
+            /**
+             * Marker Size
+             * @default 1
+             */
+            marker_size: number;
+            /**
+             * Count Size
+             * @default 1
+             */
+            count_size: number;
         };
         /** SettingsPatch */
         SettingsPatch: {
@@ -1529,6 +1544,12 @@ export interface components {
             fork_width?: number | null;
             /** Merge Width */
             merge_width?: number | null;
+            /** Kind Size */
+            kind_size?: number | null;
+            /** Marker Size */
+            marker_size?: number | null;
+            /** Count Size */
+            count_size?: number | null;
         };
         /** State */
         State: {

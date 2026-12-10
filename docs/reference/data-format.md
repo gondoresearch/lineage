@@ -33,6 +33,9 @@ settings:
   merge_color: '#8c564b'
   fork_width: 1.8
   merge_width: 1.8
+  kind_size: 1.0     # scales every milestone symbol (× the kind's own size), 0.5–3
+  marker_size: 1.0   # scales every marker badge, 0.5–3
+  count_size: 1.0    # scales the number inside a collapsed day's mark, 0.5–3
 domains: [...]
 groups: [...]
 projects: [...]
