@@ -2,7 +2,7 @@
 
 All notable changes to lineage. Versions follow `MAJOR.MINOR.PATCH`; while lineage is below 1.0, a minor version may change the data layout (the upgrade steps are then in [Upgrading](https://gondoresearch.github.io/lineage/hosting/upgrading/)).
 
-## Unreleased
+## 0.3.4 (2026-12-10)
 
 ### Added
 
