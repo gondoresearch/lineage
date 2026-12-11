@@ -2,6 +2,12 @@
 
 All notable changes to lineage. Versions follow `MAJOR.MINOR.PATCH`; while lineage is below 1.0, a minor version may change the data layout (the upgrade steps are then in [Upgrading](https://gondoresearch.github.io/lineage/hosting/upgrading/)).
 
+## Unreleased
+
+### Changed
+
+- **Highlighting on click instead of hover:** clicking a milestone highlights its ancestors and descendants, and clicking a project the projects related to it, dimming everything else until something else is clicked or the side panel is closed. A collapsed day highlights the history of all its milestones. Hovering no longer highlights, in the timeline, the status board or the dependencies view. **Highlight on click** in the timeline toolbar turns it off in every view; it is on by default and remembered with the other toolbar choices.
+
 ## 0.3.4 (2026-12-10)
 
 ### Added

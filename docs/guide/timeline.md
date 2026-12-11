@@ -24,15 +24,15 @@ The timeline is the main view: one horizontal **lane** per project, grouped by g
     - *Time* places milestones at their dates, but moves crowded days apart so nothing overlaps; the stretches around them are squeezed to make room, so a month can look longer in one place than in another.
     - *Linear* is strict real time: equal durations are equal distances everywhere. Milestones of one day share that day's width, so they come apart only when zoomed in.
     - *Event order* ignores durations: every milestone gets the same room, in date order. Useful when many happen close together.
-- The toolbar choices (axis, unit, Collapse / Stack days, No clumping) are remembered per user in the browser, so a reload keeps them.
+- The toolbar choices (axis, unit, Collapse / Stack days, No clumping, Highlight on click) are remembered per user in the browser, so a reload keeps them.
 - **No clumping** stops zooming out before neighbouring milestones get closer than the largest symbol's width (so it follows the symbol size set in Settings); the timeline then runs wider than the window and you pan along it. **Reset zoom** goes to that limit, around today.
 - **Days / Hours** switches the unit: *Days* places milestones by their day; *Hours* by their time of day too (see [below](#days-and-hours)).
 - Milestones close together never overlap: same-day steps that follow each other (in a project, or through a fork or a merge) are drawn one after the other, and crowded stretches are spread out just enough — the date axis follows, so its labels stay where their dates are drawn. Zooming in brings every milestone back to its exact time.
-- **Hover** a milestone or a project to highlight its ancestors and descendants across forks, merges and references.
+- **Click** a milestone to highlight its ancestors and descendants across forks, merges and references; everything else is dimmed. Clicking a project highlights the projects related to it the same way, and a collapsed day the history of all its milestones. The highlight stays while the side panel is on what you clicked (also while editing it) and ends when you click something else or close the panel. **Highlight on click** in the toolbar turns this off in every view (it is on by default).
 
 <figure markdown="span">
-  [![Hovering a commit of *feature/accounts* keeps its ancestors and descendants bright and dims everything else.](../assets/screenshots/hover.png)](../assets/screenshots/hover.png)
-  <figcaption>Hovering a commit of *feature/accounts* keeps its ancestors and descendants bright and dims everything else.</figcaption>
+  [![Clicking a commit of *feature/accounts* keeps its ancestors and descendants bright and dims everything else.](../assets/screenshots/hover.png)](../assets/screenshots/hover.png)
+  <figcaption>Clicking a commit of *feature/accounts* keeps its ancestors and descendants bright and dims everything else.</figcaption>
 </figure>
 
 ## Days and hours

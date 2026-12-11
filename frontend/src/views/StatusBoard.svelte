@@ -2,7 +2,7 @@
   import type { Workspace } from '../api/client';
   import { colors } from '../layout/colors';
   import { projectFilter } from '../layout/filters';
-  import { relatedProjects } from '../layout/highlight';
+  import { panelProjects } from '../layout/highlight';
   import { indexWorkspace, localToday, when } from '../layout/model';
   import { formatDays, statusBoard, type Column } from '../layout/status';
   import { app, isSelected, select } from '../state.svelte';
@@ -17,11 +17,8 @@
   const idx = $derived(indexWorkspace(ws));
   const c = $derived(colors(idx));
   const board = $derived(statusBoard(ws, localToday(), projectFilter(ws, app.filters)));
-  const hl = $derived(app.hover?.type === 'projects' ? relatedProjects(ws, app.hover.id) : null);
-
-  const hover = (id: string | null) => {
-    app.hover = id ? { type: 'projects', id } : null;
-  };
+  // Click highlighting: the projects related to what the side panel is on (Highlight on click).
+  const hl = $derived(app.timeline.highlight ? panelProjects(ws, app.panel) : null);
 </script>
 
 <div class="board">
@@ -34,8 +31,7 @@
         {@const head = card.head ? idx.milestones.get(card.head) : undefined}
         {@const next = card.next ? idx.milestones.get(card.next) : undefined}
         <button class="card" class:selected={isSelected('projects', p.id)} class:dim={hl && !hl.has(p.id)}
-          style:--c={c.project(p)} onclick={() => select('projects', p.id)}
-          onmouseenter={() => hover(p.id)} onmouseleave={() => hover(null)} data-id={p.id}>
+          style:--c={c.project(p)} onclick={() => select('projects', p.id)} data-id={p.id}>
           <div class="title">{p.title}</div>
           <div class="group muted">{idx.groups.get(p.group)?.name}</div>
           <div class="row">

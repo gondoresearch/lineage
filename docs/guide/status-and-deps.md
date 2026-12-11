@@ -24,4 +24,4 @@ The **Dependencies** view draws projects as a graph: an edge for every fork, mer
   <figcaption>The dependencies view of the papers example: earlier work at the bottom.</figcaption>
 </figure>
 
-Both views follow the [filters](timeline.md#filters) and the hover highlighting of the timeline.
+Both views follow the [filters](timeline.md#filters) and the [click highlighting](timeline.md#moving-around) of the timeline: clicking a project highlights the projects it is related to through forks, merges and references, until something else is clicked or the side panel is closed.

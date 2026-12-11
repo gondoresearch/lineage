@@ -10,7 +10,7 @@
   import { colors } from '../layout/colors';
   import { domainMoveRequest, domainSlots, dropSlots, groupMoveRequest, groupSlots, LANE_H, laneSubtree, layoutLanes, moveRequest, nearestSlot } from '../layout/lanes';
   import { projectFilter } from '../layout/filters';
-  import { relatedMilestones } from '../layout/highlight';
+  import { panelHighlight } from '../layout/highlight';
   import { legendMatcher, visibility } from '../layout/legend';
   import { indexWorkspace, keyAt, localNow, localToday, when } from '../layout/model';
   import { COUNT_FONT, computeTimeline, largestR, ranks, stackRoom } from '../layout/timeline';
@@ -43,8 +43,10 @@
     return layoutLanes(idx, (pid) => f(pid) && vis.projectVisible(pid), (pid) => room?.get(pid) ?? 0, laneH);
   });
   const lgOn = $derived(app.legendHover !== null);
-  // Hover: highlight related milestones, dim everything else.
-  const hl = $derived(app.hover?.type === 'milestones' ? relatedMilestones(ws, app.hover.id) : null);
+  // Click: while the side panel is on a milestone (or a collapsed day) or a project,
+  // highlight its history and dim everything else; clicking something else or closing the
+  // panel ends it. "Highlight on click" in the toolbar turns this off (in every view).
+  const hl = $derived(app.timeline.highlight ? panelHighlight(ws, app.panel) : null);
   const lit = (id: string | null) => (!hl || id === null || hl.has(id)) && (!lgOn || lg.milestone(id));
   /** a node is lit if any of its milestones is (a collapsed day has several) */
   const litNode = (n: { id: string; members?: string[] }) => (n.members ? n.members.some(lit) : lit(n.id));
@@ -301,6 +303,9 @@
   <button class:on={app.timeline.spread} aria-pressed={app.timeline.spread}
     onclick={() => (app.timeline.spread = !app.timeline.spread)}
     title="Don't zoom out so far that milestones crowd together (scroll sideways instead)">No clumping</button>
+  <button class:on={app.timeline.highlight} aria-pressed={app.timeline.highlight}
+    onclick={() => (app.timeline.highlight = !app.timeline.highlight)}
+    title="Clicking a milestone or a project highlights its ancestors and descendants until something else is clicked or the side panel is closed (in every view)">Highlight on click</button>
   <button onclick={resetZoom}>Reset zoom</button>
   <span class="muted hint">Drag to pan, scroll to zoom.</span>
 </div>
@@ -402,12 +407,7 @@
             {/if}
             {@const m = titles.get(n.id)}
             <g class="node" class:dim={!litNode(n)} opacity={n.planned ? FADED_OPACITY : 1}
-              onmouseenter={() => {
-                app.hover = { type: 'milestones', id: n.id };
-              }}
-              onmouseleave={() => {
-                app.hover = null;
-              }} {...pick(() => (n.members ? selectDay(shown) : select('milestones', n.id)))} onclickcapture={(e: MouseEvent) => {
+              {...pick(() => (n.members ? selectDay(shown) : select('milestones', n.id)))} onclickcapture={(e: MouseEvent) => {
                 if (app.picking) {
                   e.stopPropagation();
                   pickMilestone(n.id);
@@ -616,7 +616,7 @@
   svg.picking .hit {
     cursor: default;
   }
-  /* hover highlighting: CSS opacity overrides the opacity attributes */
+  /* highlighting (click, legend hover): CSS opacity overrides the opacity attributes */
   .dim {
     opacity: 0.12;
     transition: opacity 0.12s;

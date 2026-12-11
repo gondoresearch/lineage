@@ -46,14 +46,12 @@ export const app = $state({
   version: null as string | null,
   error: null as string | null,
   view: 'timeline' as View,
-  timeline: { mode: 'time' as Mode, unit: 'day' as Unit, collapse: false, stack: false, spread: false, zoom: { k: 1, x: 0 } as ZoomT },
+  timeline: { mode: 'time' as Mode, unit: 'day' as Unit, collapse: false, stack: false, spread: false, highlight: true, zoom: { k: 1, x: 0 } as ZoomT },
   panel: null as Panel | null,
   toast: null as Toast | null,
   picking: null as Picking | null,
   /** shared by the timeline, status board and dependencies view */
   filters: { groups: [], states: [], hideInactive: false } as Filters,
-  /** what the pointer is over, for hover highlighting */
-  hover: null as { type: 'milestones' | 'projects'; id: string } | null,
   /** legend entries hidden from the timeline (marks of that type) */
   hidden: noHidden() as Hidden,
   /** legend entry under the pointer: dims the marks of other types */
@@ -143,18 +141,18 @@ export function restoreView(user: string | null | undefined): void {
   }
   // Start from the defaults, so one user's choices never carry over to the next.
   const t = app.timeline;
-  Object.assign(t, { mode: 'time', unit: 'day', collapse: false, stack: false, spread: false });
+  Object.assign(t, { mode: 'time', unit: 'day', collapse: false, stack: false, spread: false, highlight: true });
   if (v.mode === 'time' || v.mode === 'linear' || v.mode === 'event') t.mode = v.mode;
   if (v.unit === 'day' || v.unit === 'hour') t.unit = v.unit;
-  for (const k of ['collapse', 'stack', 'spread'] as const) if (typeof v[k] === 'boolean') t[k] = v[k];
+  for (const k of ['collapse', 'stack', 'spread', 'highlight'] as const) if (typeof v[k] === 'boolean') t[k] = v[k];
 }
 
 /** Remember the toolbar choices (call from an effect, so it follows every change). */
 export function saveView(): void {
   if (!app.user) return;
-  const { mode, unit, collapse, stack, spread } = app.timeline;
+  const { mode, unit, collapse, stack, spread, highlight } = app.timeline;
   try {
-    localStorage.setItem(VIEW_KEY(app.user), JSON.stringify({ mode, unit, collapse, stack, spread }));
+    localStorage.setItem(VIEW_KEY(app.user), JSON.stringify({ mode, unit, collapse, stack, spread, highlight }));
   } catch {
     // private mode etc.: the choices just aren't remembered
   }

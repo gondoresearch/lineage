@@ -1,9 +1,9 @@
-// Filters, status board, hover highlighting and the dependencies layout.
+// Filters, status board, highlighting and the dependencies layout.
 import { describe, expect, it } from 'vitest';
 import { layoutDeps, projectEdges } from './deps';
 import { makeWs } from './fixture';
 import { isInactive, NO_FILTERS, projectFilter } from './filters';
-import { relatedMilestones, relatedProjects } from './highlight';
+import { panelHighlight, panelProjects, relatedMilestones, relatedProjects } from './highlight';
 import { indexWorkspace } from './model';
 import { formatDays, statusBoard } from './status';
 
@@ -95,7 +95,44 @@ describe('status board', () => {
   });
 });
 
-describe('hover highlighting', () => {
+describe('click highlighting (follows the side panel)', () => {
+  it('highlights the history of the milestone the panel is on', () => {
+    expect(panelHighlight(ws, { kind: 'view', type: 'milestones', id: 'b.1' })).toEqual(relatedMilestones(ws, 'b.1'));
+    // still while editing it, reading its description or deleting it
+    for (const kind of ['form', 'description', 'delete'])
+      expect(panelHighlight(ws, { kind, type: 'milestones', id: 'b.1' })).toEqual(relatedMilestones(ws, 'b.1'));
+  });
+
+  it('a collapsed day highlights the history of all its milestones', () => {
+    const s = panelHighlight(ws, { kind: 'day', type: 'milestones', id: 'e.1', ids: ['b.1', 'e.1'] })!;
+    for (const id of [...relatedMilestones(ws, 'b.1'), ...relatedMilestones(ws, 'e.1')]) expect(s.has(id)).toBe(true);
+    expect(s.has('f.1')).toBe(false);
+  });
+
+  it('a project highlights every milestone of its related projects', () => {
+    const s = panelHighlight(ws, { kind: 'view', type: 'projects', id: 'b' })!;
+    // b is related to a, c, d (not e, f, g)
+    expect([...s].sort()).toEqual(['a.1', 'a.2', 'b.1', 'b.2', 'c.1', 'c.2', 'c.3', 'd.1', 'd.2']);
+    expect([...panelProjects(ws, { kind: 'view', type: 'projects', id: 'b' })!].sort()).toEqual(['a', 'b', 'c', 'd']);
+  });
+
+  it('as projects, a milestone highlights the projects of its related milestones', () => {
+    // b.1: a.1, b.*, c.*, d.2 → a, b, c, d
+    expect([...panelProjects(ws, { kind: 'view', type: 'milestones', id: 'b.1' })!].sort()).toEqual(['a', 'b', 'c', 'd']);
+    expect(panelProjects(ws, null)).toBeNull();
+  });
+
+  it('nothing is highlighted when the panel is closed or on something else', () => {
+    expect(panelHighlight(ws, null)).toBeNull();
+    expect(panelHighlight(ws, { kind: 'view', type: 'groups', id: 'g1' })).toBeNull();
+    expect(panelHighlight(ws, { kind: 'view', type: 'projects', id: 'gone' })).toBeNull();
+    expect(panelHighlight(ws, { kind: 'line', type: 'milestones', id: 'b.1' })).toBeNull();
+    expect(panelHighlight(ws, { kind: 'form', type: 'milestones' })).toBeNull(); // new milestone
+    expect(panelHighlight(ws, { kind: 'view', type: 'milestones', id: 'gone' })).toBeNull();
+  });
+});
+
+describe('highlighting', () => {
   it('milestones: ancestors and descendants over order, forks, merges and directed references', () => {
     const s = relatedMilestones(ws, 'b.1');
     // ancestors: a.1 (fork origin); descendants: b.2, c.*, d.2 (merges b.2)

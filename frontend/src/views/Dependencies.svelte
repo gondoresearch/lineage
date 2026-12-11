@@ -7,7 +7,7 @@
   import { NEUTRAL } from '../layout/colors';
   import { labelOf, layoutDeps } from '../layout/deps';
   import { projectFilter } from '../layout/filters';
-  import { relatedProjects } from '../layout/highlight';
+  import { panelProjects } from '../layout/highlight';
   import { indexWorkspace } from '../layout/model';
   import { app, isSelected, select } from '../state.svelte';
 
@@ -15,7 +15,8 @@
 
   const idx = $derived(indexWorkspace(ws));
   const L = $derived(layoutDeps(idx, projectFilter(ws, app.filters)));
-  const hl = $derived(app.hover?.type === 'projects' ? relatedProjects(ws, app.hover.id) : null);
+  // Click highlighting: the projects related to what the side panel is on (Highlight on click).
+  const hl = $derived(app.timeline.highlight ? panelProjects(ws, app.panel) : null);
   const lit = (id: string) => !hl || hl.has(id);
   const arrowColors = $derived([...new Set(L.edges.filter((e) => e.arrow).map((e) => e.color))]);
   const markerId = (color: string) => `dep-arrow-${color.replace('#', '')}`;
@@ -34,10 +35,6 @@
     const last = pts[pts.length - 1];
     return d + ` L${r(last.x)},${r(last.y)}`;
   }
-
-  const hover = (id: string | null) => {
-    app.hover = id ? { type: 'projects', id } : null;
-  };
 </script>
 
 {#if L.nodes.length === 0}
@@ -64,8 +61,7 @@
     {#each L.nodes as n (n.id)}
       <g class="node" class:dim={!lit(n.id)} class:selected={isSelected('projects', n.id)}
         role="button" tabindex="0" aria-label={n.title} data-id={n.id}
-        onclick={() => select('projects', n.id)} onkeydown={(e) => e.key === 'Enter' && select('projects', n.id)}
-        onmouseenter={() => hover(n.id)} onmouseleave={() => hover(null)}>
+        onclick={() => select('projects', n.id)} onkeydown={(e) => e.key === 'Enter' && select('projects', n.id)}>
         <title>{n.title}</title>
         <rect x={n.x - n.width / 2} y={n.y - n.height / 2} width={n.width} height={n.height} rx="7"
           fill={n.color} fill-opacity="0.12" stroke={n.color} stroke-width={isSelected('projects', n.id) ? 3 : 1.6} />

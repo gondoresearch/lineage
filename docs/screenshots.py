@@ -259,10 +259,11 @@ def take(page: Page, base: str) -> None:
     fit_timeline(page)
     shot(page, "timeline-lineage")
 
-    # hover highlighting
-    node(page, "feature-accounts.demo-account-and-manage-cli").hover()
-    shot(page, "hover")
+    # click highlighting (the file keeps its old name, hover.png, so links stay valid)
+    node(page, "feature-accounts.demo-account-and-manage-cli").click()
     page.mouse.move(5, 5)
+    shot(page, "hover")
+    close_panel(page)
 
     # hours: the second day at its times of day
     page.get_by_role("button", name="Hours", exact=True).click()

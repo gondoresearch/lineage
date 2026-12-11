@@ -1,5 +1,5 @@
-// Hover highlighting: transitive ancestors and descendants (over in-project
-// order, forks, merges and directed references) plus undirected reference partners.
+// Highlighting: transitive ancestors and descendants (over in-project order, forks,
+// merges and directed references) plus undirected reference partners.
 import type { Workspace } from '../api/client';
 
 interface Graph {
@@ -72,4 +72,55 @@ export function relatedProjects(ws: Workspace, pid: string): Set<string> {
   for (const m of ws.milestones) for (const s of m.merges ?? []) link(g, projectOf.get(s)!, m.project);
   referenceLinks(ws, g, (m) => projectOf.get(m)!);
   return closure(g, pid);
+}
+
+/** The side panel, as far as highlighting cares (see `Panel` in state.svelte.ts). */
+interface PanelLike {
+  kind: string;
+  type: string;
+  id?: string;
+  ids?: string[];
+}
+
+/** Whether the panel is on an existing milestone or project (not a lane line, not a new entity). */
+function panelTarget(ws: Workspace, panel: PanelLike | null): { type: 'milestones' | 'projects'; id: string } | null {
+  if (!panel || panel.kind === 'line' || !panel.id) return null;
+  if (panel.type === 'milestones' && ws.milestones.some((m) => m.id === panel.id)) return { type: 'milestones', id: panel.id };
+  if (panel.type === 'projects' && ws.projects.some((p) => p.id === panel.id)) return { type: 'projects', id: panel.id };
+  return null;
+}
+
+/**
+ * Click highlighting, as milestones: while the side panel is on a milestone (viewing,
+ * editing, its description or delete), the milestones related to it; on a collapsed day,
+ * those related to any of its milestones; on a project, every milestone of the projects
+ * related to it. Null (nothing dimmed) when the panel is closed or on anything else,
+ * including a lane line.
+ */
+export function panelHighlight(ws: Workspace, panel: PanelLike | null): Set<string> | null {
+  const t = panelTarget(ws, panel);
+  if (!t) return null;
+  if (t.type === 'projects') {
+    const out = new Set<string>();
+    for (const pid of relatedProjects(ws, t.id)) for (const m of ws.derived.projects[pid]?.milestones ?? []) out.add(m);
+    return out;
+  }
+  if (panel!.kind === 'day' && panel!.ids) {
+    const out = new Set<string>();
+    for (const id of panel!.ids) for (const r of relatedMilestones(ws, id)) out.add(r);
+    return out;
+  }
+  return relatedMilestones(ws, t.id);
+}
+
+/**
+ * Click highlighting, as projects (status board, dependencies view): on a project, the
+ * projects related to it; on a milestone, the projects its related milestones belong to.
+ */
+export function panelProjects(ws: Workspace, panel: PanelLike | null): Set<string> | null {
+  const t = panelTarget(ws, panel);
+  if (!t) return null;
+  if (t.type === 'projects') return relatedProjects(ws, t.id);
+  const projectOf = new Map(ws.milestones.map((m) => [m.id, m.project]));
+  return new Set([...panelHighlight(ws, panel)!].map((m) => projectOf.get(m)!));
 }
